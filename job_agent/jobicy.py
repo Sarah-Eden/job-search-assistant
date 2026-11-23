@@ -1,6 +1,13 @@
+import itertools
+import logging
+import httpx
 import requests
+import time
 from db.connection import get_engine
+from db.schema import JobApiParams
 from db.settings_repo import SettingsRepository
+
+logger = logging.getLogger(__name__)
 
 
 def get_locations():
@@ -47,3 +54,75 @@ def update_accepted_values():
         repo.update_accepted_values("jobicy", "industry", industry_values)
     else:
         raise ValueError("Jobicy returned empty taxonomy data")
+
+
+def build_search_params(terms: JobApiParams, params: list[JobApiParams]):
+    params_dict = {"tag": terms.param_value}
+    retrieval_limit = None
+
+    for item in params:
+        if item.param_name != "retrieval_limit":
+            params_dict[item.param_name] = item.param_value
+        else:
+            retrieval_limit = int(item.param_value[0])
+
+    search_params = [
+        dict(zip(params_dict, combo))
+        for combo in itertools.product(*params_dict.values())
+    ]
+
+    return (search_params, retrieval_limit)
+
+
+def get_jobicy_jobs(search_params, max_jobs):
+    url = "https://jobicy.com/api/jobs"
+    new_jobs = []
+
+    with httpx.Client() as client:
+        for terms in search_params:
+            jobs = []
+            outcome = "success"
+            total_jobs = None
+            cursor = None
+
+            try:
+                while len(jobs) < max_jobs:
+                    params = {**terms, "count": (min(100, max_jobs - len(jobs)))}
+
+                    if cursor is not None:
+                        params["cursor"] = cursor
+
+                    time.sleep(1)
+                    response = client.get(url, params=params, timeout=15)
+                    response.raise_for_status()
+                    data = response.json()
+
+                    if data["jobs"] == []:
+                        break
+
+                    jobs.extend(data["jobs"])
+
+                    cursor = data.get("nextCursor")
+
+                    if cursor is None:
+                        break
+
+            except httpx.RequestError as e:
+                logger.error(f"Request error occured while requesting {e.request.url}")
+                outcome = "partial" if jobs else "error"
+            except httpx.HTTPStatusError as e:
+                logger.error(
+                    f"Error response {e.response.status_code} requesting jobs from {e.request.url}"
+                )
+                outcome = "partial" if jobs else "error"
+
+            new_jobs.append(
+                {
+                    "jobs": jobs[:max_jobs],
+                    "params": terms,
+                    "outcome": outcome,
+                    "total_jobs": total_jobs,
+                }
+            )
+
+    return new_jobs
