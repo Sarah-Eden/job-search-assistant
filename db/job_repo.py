@@ -28,7 +28,7 @@ class JobRepository:
         params: dict,
         status: str,
         retrieved_count: int,
-        provider_total_matches: int,
+        provider_total_matches: int | None,
         new_jobs: int,
     ):
         with Session(self.engine) as session:
@@ -37,11 +37,12 @@ class JobRepository:
                 source=source,
                 parameters=params,
                 status=status,
-                jobs_found=num_jobs,
+                retrieved_count=retrieved_count,
+                provider_total_matches=provider_total_matches,
+                new_jobs=new_jobs,
             )
             session.add(search_query)
             session.commit()
-            return search_query.id
 
     def process_job_posting(self, job: JobPosting):
         with Session(self.engine) as session:
