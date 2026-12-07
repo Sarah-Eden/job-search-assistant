@@ -6,6 +6,9 @@ import time
 from db.connection import get_engine
 from db.schema import JobApiParams
 from db.settings_repo import SettingsRepository
+from models import JobPosting
+from datetime import datetime, timezone
+from markdownify import markdownify
 
 logger = logging.getLogger(__name__)
 
@@ -126,3 +129,24 @@ def get_jobicy_jobs(search_params, max_jobs):
             )
 
     return new_jobs
+
+
+def standardize_job_result(job: dict) -> JobPosting:
+
+    job_description = markdownify(job["jobDescription"], heading_style="ATX")
+    pub_date = datetime.fromtimestamp(job["pubDate"], tz=timezone.utc).date()
+    expiry_date = datetime.fromtimestamp(job["expiryDate"], tz=timezone.utc).date()
+
+    new_job = JobPosting(
+        title=job["jobTitle"],
+        source="jobicy",
+        source_job_id=job["id"],
+        description=job_description,
+        company_name=job["companyName"],
+        employment_type=job["jobType"],
+        experience_level=job["jobLevel"],
+        location=job["jobGeo"],
+        categories=job["jobIndustry"],
+        pub_date=pub_date,
+        expiry_date=expiry_date,
+    )

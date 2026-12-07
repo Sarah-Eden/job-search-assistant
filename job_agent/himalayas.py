@@ -1,6 +1,9 @@
 from db.schema import JobApiParams
 import httpx
 import logging
+from models import JobPosting
+from datetime import datetime, timezone
+from markdownify import markdownify
 
 logger = logging.getLogger(__name__)
 
@@ -69,3 +72,27 @@ def get_himalayas_jobs(search_params, max_jobs):
             )
 
     return new_jobs
+
+
+def standardize_job_result(job: dict) -> JobPosting:
+
+    text = markdownify(job["description"], heading_style="ATX")
+
+    pub_date = datetime.fromtimestamp(job["pubDate"], tz=timezone.utc).date()
+    expiry_date = datetime.fromtimestamp(job["expiryDate"], tz=timezone.utc).date()
+
+    new_job = JobPosting(
+        title=job["title"],
+        source="himalayas",
+        source_job_id=str(job["guid"]),
+        description=text,
+        company_name=job["companyName"],
+        employment_type=job["employmentType"],
+        location=job.get("locationRestrictions"),
+        categories=job["categories"],
+        pub_date=pub_date,
+        expiry_date=expiry_date,
+        application_url=job["applicationLink"],
+    )
+
+    return new_job
