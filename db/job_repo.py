@@ -1,6 +1,7 @@
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from sqlalchemy.dialects.postgresql import insert
 from db.schema import (
     Job,
     Score,
@@ -21,7 +22,14 @@ class JobRepository:
         self.engine = engine
 
     def create_search_query(
-        self, query: str, source: str, params: dict, status: str, num_jobs: int
+        self,
+        query: str,
+        source: str,
+        params: dict,
+        status: str,
+        retrieved_count: int,
+        provider_total_matches: int,
+        new_jobs: int,
     ):
         with Session(self.engine) as session:
             search_query = SearchQuery(
@@ -35,62 +43,27 @@ class JobRepository:
             session.commit()
             return search_query.id
 
-    def process_job_posting(self, job_posting: JobPosting, search_query_id: int):
+    def process_job_posting(self, job: JobPosting):
         with Session(self.engine) as session:
             try:
-                stmt = select(Job).where(
-                    Job.application_url == job_posting.application_url
+                stmt = insert(Job).values(job.model_dump())
+                stmt = stmt.on_conflict_do_nothing(
+                    index_elements=["source", "source_job_id"]
                 )
-                job_record = session.scalars(stmt).first()
+                stmt = stmt.returning(Job.id)
+                result = session.execute(stmt)
+                job_id = result.scalar_one_or_none()
+                session.commit()
 
-                # No match found
-                if job_record is None:
-                    job = Job(**job_posting.model_dump())
-                    session.add(job)
-                    session.flush()
-
-                    job_search_query = JobSearchQuery(
-                        job_id=job.id, search_query_id=search_query_id
-                    )
-                    session.add(job_search_query)
-                    session.commit()
-                    return JobProcessResult.CREATED_NEW_JOB
-
-                else:
-                    job_search_query = JobSearchQuery(
-                        job_id=job_record.id, search_query_id=search_query_id
-                    )
-                    session.add(job_search_query)
-                    session.commit()
-
-                    # Job record not relevant
-                    if job_record.is_relevant == False:
-                        return JobProcessResult.DUPLICATE_IRRELEVANT
-
-                    else:
-                        # Check if job dates changed
-                        if (
-                            job_record.pub_date == job_posting.pub_date
-                            and job_record.expiry_date == job_posting.expiry_date
-                        ):
-                            return JobProcessResult.DUPLICATE_UNCHANGED
-                        else:
-                            stmt = select(Application).where(
-                                Application.job_id == job_record.id
-                            )
-                            applied = session.scalars(stmt).first()
-                            if applied is not None:
-                                logger.warning(f"Job Reposted: {job_posting}")
-                                return JobProcessResult.DUPLICATE_REPOSTED_APPLIED
-                            else:
-                                return JobProcessResult.DUPLICATE_REPOSTED
-
-            except IntegrityError:
+                if job_id is None:
+                    return "duplicate"
+                return "new"
+            except IntegrityError as e:
                 session.rollback()
                 logger.error(
-                    f"Unexpected integrity error for {job_posting.application_url}"
+                    f"Unexpected integrity error {e} for {job.application_url}"
                 )
-                return JobProcessResult.ERROR
+                return "error"
 
     def get_unscored_jobs(self):
         with Session(self.engine) as session:
