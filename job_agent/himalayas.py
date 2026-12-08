@@ -1,7 +1,7 @@
 from db.schema import JobApiParams
 import httpx
 import logging
-from models import JobPosting
+from job_agent.models import JobPosting
 from datetime import datetime, timezone
 from markdownify import markdownify
 
@@ -28,7 +28,7 @@ def build_search_params(terms: JobApiParams, params: list[JobApiParams]):
     return (search_params, int(params_dict["retrieval_limit"].param_value[0]))
 
 
-def get_himalayas_jobs(search_params, max_jobs):
+def get_jobs(search_params, max_jobs):
     url = "https://himalayas.app/jobs/api/search"
     num_pages = (max_jobs // 20) if (max_jobs % 20 == 0) else ((max_jobs // 20) + 1)
     new_jobs = []

@@ -1,74 +1,65 @@
-import tomllib
-import requests
 import logging
-from pathlib import Path
-from job_agent.models import JobSearchResults, FetchResult
+from job_agent import himalayas, jobicy
+from db.job_repo import JobRepository
+from db.settings_repo import SettingsRepository
+from db.connection import get_engine
 
-BASE_DIR = Path(__file__).parent.parent
 logger = logging.getLogger(__name__)
-
-SOURCES = {
-    "himalayas": {
-        "endpoint": "https://himalayas.app/jobs/api/search",
-        "query_param": "q",
-    },
-    "jobicy": {
-        "endpoint": "https://jobicy.com/api/v2/remote-jobs",
-        "query_param": "tag",
-    },
-}
+engine = get_engine()
+settings_repo = SettingsRepository(engine)
+job_repo = JobRepository(engine)
 
 
-def query_api(source, params, term):
-    source_details = SOURCES[source]
-    try:
-        response = requests.get(source_details["endpoint"], params=params, timeout=5)
-
-        # Jobicy uses HTTP 404 for searches with zero results
-        if response.status_code == 404:
-            body = response.json()
-            if body.get("jobCount") == 0:
-                logger.info(f"No results for {source}, {term}, {params}")
-                return FetchResult(
-                    source, term, params, JobSearchResults(jobs=[]), "no_results"
+def process_results(source, results, key):
+    for result in results:
+        new = 0
+        error = 0
+        for job in result["jobs"]:
+            try:
+                std_job = source.standardize_job_result(job)
+            except (KeyError, ValueError, TypeError) as e:
+                logger.error(
+                    f"Error {e} when standardizing {source.__name__.split('.')[-1]} job"
                 )
-
-        response.raise_for_status()
-
-        if "application/json" not in response.headers.get("Content-Type", ""):
-            logger.warning("Response not in JSON format.")
-            raise TypeError("Response not in JSON format.")
-
-        result = FetchResult(
-            source,
-            term,
-            params,
-            JobSearchResults.model_validate_json(response.text),
-            "success",
+                error += 1
+                continue
+            outcome = job_repo.process_job_posting(std_job)
+            if outcome == "new":
+                new += 1
+            elif outcome == "error":
+                error += 1
+        if error > 0 or result["outcome"] != "success":
+            final = "partial" if new > 0 else "error"
+        else:
+            final = "success"
+        job_repo.create_search_query(
+            query=result["params"][key],
+            source=source.__name__.split(".")[-1],
+            params=result["params"],
+            status=final,
+            retrieved_count=len(result["jobs"]),
+            provider_total_matches=result["total_jobs"],
+            new_jobs=new,
         )
-        return result
-
-    except (requests.exceptions.RequestException, TypeError) as e:
-
-        logger.error(f"Error fetching {source} for '{term}': {e}")
-        return FetchResult(source, term, params, JobSearchResults(jobs=[]), "error")
 
 
-def fetch_all_jobs():
-    with open(BASE_DIR / "config.toml", "rb") as f:
-        config = tomllib.load(f)
+def run_job_search():
+    search_terms = settings_repo.get_active_search_params(source="query")
+    himalayas_params = settings_repo.get_active_search_params(source="himalayas")
+    jobicy_params = settings_repo.get_active_search_params(source="jobicy")
 
-    results = []
+    if not search_terms or not search_terms[0].param_value:
+        logger.warning(f"No search terms available.")
+        return
 
-    for term in config["search_terms"]["terms"]:
-        for source in SOURCES:
-            source_config = config["sources"][source]
-            industries = source_config.get("industries", [None])
-            fixed_params = {k: v for k, v in source_config.items() if k != "industries"}
-            for industry in industries:
-                params = fixed_params | {SOURCES[source]["query_param"]: term}
-                if industry is not None:
-                    params["industry"] = industry
-                results.append(query_api(source, params, term))
+    himalayas_terms, himalayas_limit = himalayas.build_search_params(
+        terms=search_terms[0], params=himalayas_params
+    )
+    himalayas_jobs = himalayas.get_jobs(himalayas_terms, himalayas_limit)
+    process_results(himalayas, himalayas_jobs, "q")
 
-    return results
+    jobicy_terms, jobicy_limit = jobicy.build_search_params(
+        terms=search_terms[0], params=jobicy_params
+    )
+    jobicy_jobs = jobicy.get_jobs(jobicy_terms, jobicy_limit)
+    process_results(jobicy, jobicy_jobs, "tag")

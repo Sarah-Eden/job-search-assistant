@@ -3,6 +3,7 @@ import type { JobDetailView } from "@/types";
 import { getJobDetails, updateJobStatus, createApplication } from "@/api";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs";
 import ApplicationDetailForm from "./ApplicationDetailForm";
+import Markdown from "react-markdown";
 
 export default function JobDetails({
   selectedJobId,
@@ -140,7 +141,9 @@ export default function JobDetails({
 
             <div>
               <p className="font-semibold mb-2">Job Description:</p>
-              <p className="leading-relaxed">{record.job.description}</p>
+              <div className="leading-relaxed space-y-4 [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_a]:text-primary [&_a]:underline">
+                <Markdown>{record.job.description}</Markdown>
+              </div>
             </div>
           </div>
         </TabsContent>

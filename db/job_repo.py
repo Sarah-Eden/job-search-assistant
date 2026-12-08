@@ -7,9 +7,8 @@ from db.schema import (
     Score,
     Application,
     SearchQuery,
-    JobSearchQuery,
 )
-from job_agent.models import JobPosting, JobRecord, JobProcessResult, ApplicationUpdate
+from job_agent.models import JobPosting, JobRecord, ApplicationUpdate
 from datetime import datetime, date, time
 from typing import Optional
 import logging

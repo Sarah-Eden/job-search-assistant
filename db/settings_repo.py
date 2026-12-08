@@ -19,10 +19,9 @@ class SettingsRepository:
 
     def get_active_search_params(self, source):
         with Session(self.engine) as session:
-            stmt = select(JobApiParams).where(
-                JobApiParams.source == source, JobApiParams.param_value.is_not(None)
-            )
-            return list(session.scalars(stmt))
+            stmt = select(JobApiParams).where(JobApiParams.source == source)
+            records = list(session.scalars(stmt))
+            return [record for record in records if record.param_value]
 
     def update_search_params(self, source, params_update: JobSearchParamsUpdate):
         with Session(self.engine) as session:

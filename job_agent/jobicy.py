@@ -6,7 +6,7 @@ import time
 from db.connection import get_engine
 from db.schema import JobApiParams
 from db.settings_repo import SettingsRepository
-from models import JobPosting
+from job_agent.models import JobPosting
 from datetime import datetime, timezone
 from markdownify import markdownify
 
@@ -77,7 +77,7 @@ def build_search_params(terms: JobApiParams, params: list[JobApiParams]):
     return (search_params, retrieval_limit)
 
 
-def get_jobicy_jobs(search_params, max_jobs):
+def get_jobs(search_params, max_jobs):
     url = "https://jobicy.com/api/jobs"
     new_jobs = []
 
@@ -134,19 +134,26 @@ def get_jobicy_jobs(search_params, max_jobs):
 def standardize_job_result(job: dict) -> JobPosting:
 
     job_description = markdownify(job["jobDescription"], heading_style="ATX")
-    pub_date = datetime.fromtimestamp(job["pubDate"], tz=timezone.utc).date()
-    expiry_date = datetime.fromtimestamp(job["expiryDate"], tz=timezone.utc).date()
+    pub_date = datetime.fromisoformat(job["pubDate"]).date()
+    expiry_date = (
+        datetime.fromisoformat(job.get("expiryDate")).date()
+        if job.get("expiryDate")
+        else None
+    )
 
     new_job = JobPosting(
         title=job["jobTitle"],
         source="jobicy",
-        source_job_id=job["id"],
+        source_job_id=str(job["id"]),
         description=job_description,
         company_name=job["companyName"],
-        employment_type=job["jobType"],
-        experience_level=job["jobLevel"],
-        location=job["jobGeo"],
+        employment_type=", ".join(job["jobType"]),
+        experience_level=[job["jobLevel"]],
+        location=[job["jobGeo"]],
         categories=job["jobIndustry"],
         pub_date=pub_date,
         expiry_date=expiry_date,
+        application_url=job["url"],
     )
+
+    return new_job
