@@ -148,7 +148,7 @@ def test_jobicy_pagination():
         "job_agent.jobicy.httpx.Client",
         side_effect=lambda: real_client(transport=transport),
     ):
-        results = jobicy.get_jobicy_jobs([{"tag": "python developer"}], 125)
+        results = jobicy.get_jobs([{"tag": "python developer"}], 125)
 
     assert requested_cursors == [None, "cursor-2"]
     assert len(results) == 1
@@ -179,7 +179,7 @@ def test_jobicy_partial_failure():
         "job_agent.jobicy.httpx.Client",
         side_effect=lambda: real_client(transport=transport),
     ):
-        results = jobicy.get_jobicy_jobs([{"tag": "python developer"}], 125)
+        results = jobicy.get_jobs([{"tag": "python developer"}], 125)
 
     assert requested_cursor == [None, "cursor-2"]
     assert len(results) == 1

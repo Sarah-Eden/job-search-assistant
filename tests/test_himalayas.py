@@ -1,6 +1,6 @@
 import pytest
 from db.schema import JobApiParams
-from job_agent.himalayas import build_search_params, get_himalayas_jobs
+from job_agent.himalayas import build_search_params, get_jobs
 import httpx
 from unittest.mock import patch
 
@@ -81,7 +81,7 @@ def test_himalayas_pagination():
         "job_agent.himalayas.httpx.Client",
         side_effect=lambda: real_client(transport=transport),
     ):
-        results = get_himalayas_jobs([{"q": "python developer"}], 25)
+        results = get_jobs([{"q": "python developer"}], 25)
 
     assert requested_pages == [1, 2]
     assert len(results) == 1
@@ -112,7 +112,7 @@ def test_himalayas_partial_failure():
         "job_agent.himalayas.httpx.Client",
         side_effect=lambda: real_client(transport=transport),
     ):
-        results = get_himalayas_jobs([{"q": "python developer"}], 40)
+        results = get_jobs([{"q": "python developer"}], 40)
 
     assert requested_pages == [1, 2]
     assert len(results) == 1
