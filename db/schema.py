@@ -12,8 +12,11 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    false,
     func,
     UniqueConstraint,
+    Index,
+    text,
 )
 
 
@@ -54,6 +57,9 @@ class Score(Base):
     score_details: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     job: Mapped["Job"] = relationship(back_populates="score")
+    resume_id: Mapped[int] = mapped_column(ForeignKey("resumes.id"))
+    prompt_id: Mapped[int] = mapped_column(ForeignKey("prompts.id"))
+    model: Mapped[str] = mapped_column(String(255))
 
 
 class Application(Base):
@@ -114,3 +120,42 @@ class JobApiParams(Base):
     param_name: Mapped[str] = mapped_column(String(255), primary_key=True)
     param_value: Mapped[Optional[list]] = mapped_column(JSON)
     accepted_values: Mapped[Optional[dict]] = mapped_column(JSON)
+
+
+class Resume(Base):
+    __tablename__ = "resumes"
+    __table_args__ = (
+        Index(
+            "resumes_one_active",
+            "is_active",
+            unique=True,
+            postgresql_where=text("is_active"),
+            sqlite_where=text("is_active"),
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    version: Mapped[int] = mapped_column(Integer, unique=True)
+    content: Mapped[str] = mapped_column(Text)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class Prompt(Base):
+    __tablename__ = "prompts"
+    __table_args__ = (
+        UniqueConstraint("is_default", "version"),
+        Index(
+            "prompts_one_active",
+            "is_active",
+            unique=True,
+            postgresql_where=text("is_active"),
+            sqlite_where=text("is_active"),
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    version: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    is_default: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
