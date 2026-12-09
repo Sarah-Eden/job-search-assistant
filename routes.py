@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException, Request
+from fastapi import Body, FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import NoResultFound, SQLAlchemyError
@@ -12,6 +12,8 @@ from job_agent.models import (
     JobDetailView,
     JobSearchParams,
     JobSearchParamsUpdate,
+    ResumeRecord,
+    PromptRecord,
 )
 from datetime import date
 from typing import Optional, Literal
@@ -125,3 +127,48 @@ def update_search_params(
         repo.update_search_params(source=source, params_update=params_update)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/settings/resumes")
+def get_all_resumes(
+    repo: SettingsRepository = Depends(get_settings_repository),
+) -> list[ResumeRecord]:
+    return repo.get_all_resumes()
+
+
+@app.post("/settings/resumes")
+def add_new_resume(
+    resume: str = Body(..., min_length=1, embed=True),
+    notes: str | None = Body(None),
+    repo: SettingsRepository = Depends(get_settings_repository),
+):
+    repo.add_resume(resume, notes)
+
+
+@app.patch("/settings/resumes/{id}")
+def activate_resume(
+    id: int, repo: SettingsRepository = Depends(get_settings_repository)
+):
+    repo.activate_resume(id)
+
+
+@app.get("/settings/prompts")
+def get_all_prompts(
+    repo: SettingsRepository = Depends(get_settings_repository),
+) -> list[PromptRecord]:
+    return repo.get_all_prompts()
+
+
+@app.post("/settings/prompts")
+def add_new_prompt(
+    prompt: str = Body(..., min_length=1, embed=True),
+    repo: SettingsRepository = Depends(get_settings_repository),
+):
+    repo.add_prompt(prompt)
+
+
+@app.patch("/settings/prompts/{id}")
+def activate_prompt(
+    id: int, repo: SettingsRepository = Depends(get_settings_repository)
+):
+    repo.activate_prompt(id)

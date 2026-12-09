@@ -3,13 +3,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from routes import app, get_settings_repository
 from db.settings_repo import SettingsRepository
-from db.schema import JobApiParams, Base
+from db.schema import JobApiParams, Base, Resume, Prompt
 from sqlalchemy.orm import Session
 
 
 @pytest.fixture
 def settings_db(engine):
-    Base.metadata.create_all(engine, tables=[JobApiParams.__table__])
+    Base.metadata.create_all(
+        engine, tables=[JobApiParams.__table__, Resume.__table__, Prompt.__table__]
+    )
     country = JobApiParams(
         source="himalayas",
         param_name="country",
@@ -30,8 +32,10 @@ def settings_db(engine):
         ],
     )
 
+    prompt = Prompt(version=1, content="test 1", is_default=True, is_active=True)
+
     with Session(engine) as session:
-        session.add_all([country, seniority])
+        session.add_all([country, seniority, prompt])
         session.commit()
 
     return engine
@@ -79,3 +83,52 @@ def test_update_search_params_invalid(client, settings_db):
         records = {record.param_name: record for record in app}
 
         assert records["country"].param_value == ["US"]
+
+
+def test_resume_functionality(client):
+    client.post(
+        "/settings/resumes", json={"resume": "test content", "notes": "test notes"}
+    )
+    client.post("/settings/resumes", json={"resume": "test content 2"})
+
+    response = client.get("/settings/resumes")
+    resume_list = response.json()
+    assert len(resume_list) == 2
+    assert resume_list[1]["version"] == 1
+    assert resume_list[1]["is_active"] == False
+    assert resume_list[0]["version"] == 2
+    assert resume_list[0]["is_active"] == True
+
+    resume_id = resume_list[1]["id"]
+    client.patch(f"/settings/resumes/{resume_id}")
+
+    response2 = client.get("/settings/resumes")
+    resume_list2 = response2.json()
+    assert resume_list2[1]["is_active"] == True
+    assert resume_list2[0]["is_active"] == False
+
+
+def test_prompt_functionality(client):
+    client.post("/settings/prompts", json={"prompt": "test prompt1"})
+    client.post("/settings/prompts", json={"prompt": "test prompt 2"})
+
+    response = client.get("/settings/prompts")
+    prompt_list = response.json()
+    assert len(prompt_list) == 3
+
+    custom_prompt2 = prompt_list[0]
+    custom_prompt1 = prompt_list[1]
+    default_prompt = prompt_list[2]
+    assert default_prompt["is_default"] == True
+    assert custom_prompt1["version"] == 1
+    assert custom_prompt1["is_active"] == False
+    assert custom_prompt2["version"] == 2
+    assert custom_prompt2["is_active"] == True
+    assert default_prompt["is_active"] == False
+
+    client.patch(f"/settings/prompts/{default_prompt['id']}")
+    response2 = client.get("/settings/prompts")
+    prompt_list2 = response2.json()
+
+    assert prompt_list2[2]["is_active"] == True
+    assert prompt_list2[0]["is_active"] == False

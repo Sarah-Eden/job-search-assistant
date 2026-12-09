@@ -71,11 +71,6 @@ class SettingsRepository:
             session.add(new_resume)
             session.commit()
 
-    def get_resume(self, id: int):
-        with Session(self.engine) as session:
-            stmt = select(Resume).where(Resume.id == id)
-            return session.scalars(stmt).one()
-
     def get_active_resume(self):
         with Session(self.engine) as session:
             stmt = select(Resume).where(Resume.is_active == True)
@@ -126,11 +121,6 @@ class SettingsRepository:
             session.add(new_prompt)
             session.commit()
 
-    def get_prompt(self, id):
-        with Session(self.engine) as session:
-            stmt = select(Prompt).where(Prompt.id == id)
-            return session.scalars(stmt).one()
-
     def get_active_prompt(self):
         with Session(self.engine) as session:
             stmt = select(Prompt).where(Prompt.is_active == True)
@@ -151,24 +141,6 @@ class SettingsRepository:
                 session.flush()
 
             stmt = select(Prompt).where(Prompt.id == id)
-            prompt = session.scalars(stmt).one()
-            prompt.is_active = True
-            session.commit()
-
-    def restore_default_prompt(self):
-        with Session(self.engine) as session:
-            active_prompt = session.scalars(
-                select(Prompt).where(Prompt.is_active == True)
-            ).one()
-            active_prompt.is_active = False
-            session.flush()
-
-            stmt = (
-                select(Prompt)
-                .where(Prompt.is_default == True)
-                .order_by(Prompt.version.desc())
-                .limit(1)
-            )
             prompt = session.scalars(stmt).one()
             prompt.is_active = True
             session.commit()

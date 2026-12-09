@@ -92,3 +92,21 @@ class JobSearchParams(BaseModel):
 
 class JobSearchParamsUpdate(RootModel[dict[str, list[str] | None]]):
     pass
+
+
+class ResumeRecord(BaseModel):
+    id: int
+    version: int
+    content: str
+    notes: str | None
+    is_active: bool
+    created_at: datetime
+
+
+class PromptRecord(BaseModel):
+    id: int
+    version: int
+    content: str
+    is_default: bool
+    is_active: bool
+    created_at: datetime
