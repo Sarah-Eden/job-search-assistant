@@ -1,10 +1,19 @@
-from fastapi import Body, FastAPI, Depends, HTTPException, Request
+from fastapi import (
+    Body,
+    FastAPI,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import NoResultFound, SQLAlchemyError
 from db.connection import get_engine
 from db.job_repo import JobRepository
 from db.settings_repo import SettingsRepository
+from job_agent.resume_processing import extract_pdf, extract_docx
 from job_agent.models import (
     ApplicationUpdate,
     JobHeader,
@@ -18,6 +27,7 @@ from job_agent.models import (
 from datetime import date
 from typing import Optional, Literal
 import logging
+from pathlib import Path
 
 app = FastAPI()
 engine = get_engine()
@@ -172,3 +182,26 @@ def activate_prompt(
     id: int, repo: SettingsRepository = Depends(get_settings_repository)
 ):
     repo.activate_prompt(id)
+
+
+@app.post("/settings/resumes/extract")
+def extract_resumes(file: UploadFile = File(...)):
+    extension = Path(file.filename or "").suffix.lower()
+
+    if extension not in (".pdf", ".docx"):
+        raise HTTPException(status_code=415, detail="Unsupported file type.")
+    try:
+        if extension == ".pdf":
+            text = extract_pdf(file.file)
+        else:
+            text = extract_docx(file.file)
+    except Exception as e:
+        logger.error(f"Error {e} when extracting resume text")
+        raise HTTPException(status_code=422, detail="Failed to read uploaded document.")
+
+    if not text.strip():
+        raise HTTPException(
+            status_code=422, detail="No text could be extracted from the document."
+        )
+
+    return {"resume_text": text}

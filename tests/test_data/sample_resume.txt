@@ -1,0 +1,13 @@
+Alex Morgan
+Software Developer | alex.morgan@example.com
+Summary
+Software developer with experience building REST APIs and web applications.
+Skills
+Languages Python, TypeScript, SQL
+Frameworks FastAPI, React
+Experience
+Software Developer | Example Software | 2023–2025
+ Developed REST APIs using FastAPI.
+ Implemented automated tests with pytest.
+Education
+B.S. Computer Science | Example University | 2023

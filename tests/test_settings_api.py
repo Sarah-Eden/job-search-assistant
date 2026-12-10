@@ -132,3 +132,22 @@ def test_prompt_functionality(client):
 
     assert prompt_list2[2]["is_active"] == True
     assert prompt_list2[0]["is_active"] == False
+
+
+def test_resume_extraction(client):
+    with open("tests/test_data/sample_resume.pdf", "rb") as file:
+        pdf_response = client.post("/settings/resumes/extract", files={"file": file})
+
+    with open("tests/test_data/sample_resume.docx", "rb") as file:
+        docx_response = client.post("/settings/resumes/extract", files={"file": file})
+
+    with open("tests/test_data/sample_resume.txt", "rb") as file:
+        txt_response = client.post("/settings/resumes/extract", files={"file": file})
+
+    invalid_pdf = client.post(
+        "/settings/resumes/extract", files={"file": ("invalid.pdf", b"Not a valid PDF")}
+    )
+    assert "Alex Morgan" in pdf_response.json()["resume_text"]
+    assert "Alex Morgan" in docx_response.json()["resume_text"]
+    assert txt_response.status_code == 415
+    assert invalid_pdf.status_code == 422
