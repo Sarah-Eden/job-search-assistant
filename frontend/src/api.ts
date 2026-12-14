@@ -5,6 +5,7 @@ import type {
   JobHeader,
   ReviewStatus,
   ApiSearchParams,
+  ResumeRecord,
 } from "@/types";
 import { buildJobQueryString } from "./utils";
 
@@ -85,4 +86,50 @@ export async function updateApiSearchParams(
   if (!response.ok) {
     throw new Error(`Request failed: ${response.status}`);
   }
+}
+
+export async function getResumes(): Promise<ResumeRecord[]> {
+  const response = await fetch(`${API_URL}/settings/resumes`);
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function addResume(
+  resume: string,
+  notes: string | null,
+): Promise<void> {
+  const response = await fetch(`${API_URL}/settings/resumes`, {
+    method: "POST",
+    body: JSON.stringify({ resume: resume, notes: notes }),
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+}
+
+export async function activateResume(id: number): Promise<void> {
+  const response = await fetch(`${API_URL}/settings/resumes/${id}`, {
+    method: "PATCH",
+  });
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+}
+
+export async function extractResume(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch(`${API_URL}/settings/resumes/extract`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+
+  const data = await response.json();
+  return data.resume_text;
 }

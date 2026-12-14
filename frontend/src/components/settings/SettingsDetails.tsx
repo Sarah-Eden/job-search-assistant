@@ -5,6 +5,7 @@ import { getApiSearchParams } from "@/api";
 import HimalayasForm from "./HimalayasForm";
 import SearchTermsForm from "./SearchTermsForm";
 import JobicyForm from "./JobicyForm";
+import ResumeForm from "./ResumeForm";
 
 export default function SettingsDetails({
   selectedSettings,
@@ -18,7 +19,7 @@ export default function SettingsDetails({
     searchTerms: ["Job API", "Search Terms"],
     jobicy: ["Job API", "Jobicy"],
     scorer: ["Job Scorer"],
-    profile: ["Job Scorer", "Profile"],
+    resume: ["Job Scorer", "Resume"],
     prompt: ["Job Scorer", "Prompt"],
   };
 
@@ -113,9 +114,11 @@ export default function SettingsDetails({
           </div>
         )}
 
-        {(selectedSettings === "scorer" || selectedSettings === "profile") && (
+        {(selectedSettings === "scorer" || selectedSettings === "resume") && (
           <div className="flex flex-col p-8 border border-border rounded-2xl bg-card text-card-foreground">
-            <span className="text-foreground font-light">Profile</span>
+            <span className="text-foreground font-light">
+              <ResumeForm />
+            </span>
           </div>
         )}
       </div>

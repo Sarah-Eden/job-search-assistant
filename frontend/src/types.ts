@@ -94,6 +94,24 @@ export type SettingsView =
   | "himalayas"
   | "jobicy"
   | "scorer"
-  | "profile"
+  | "resume"
   | "prompt"
   | null;
+
+export type ResumeRecord = {
+  id: number;
+  version: number;
+  content: string;
+  notes: string | null;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type PromptRecord = {
+  id: number;
+  version: number;
+  content: string;
+  is_default: boolean;
+  is_active: boolean;
+  created_at: string;
+};

@@ -13,4 +13,6 @@ def extract_pdf(file: BinaryIO) -> str:
 def extract_docx(file: BinaryIO) -> str:
     result = mammoth.convert_to_html(file)
     html = result.value
-    return markdownify(html, strip=["strong", "b", "em", "i", "a", "img"])
+    return markdownify(
+        html, strip=["strong", "b", "em", "i", "a", "img"], heading_style="ATX"
+    )

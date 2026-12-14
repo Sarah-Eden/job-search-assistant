@@ -61,12 +61,10 @@ export default function SettingsList({
         <button
           className={`${childButtonStyle} ${selectedSettings === "prompt" ? "bg-background-muted/50" : ""}`}
           onClick={() => onSelectSettings("prompt")}
-        >
-          Prompt
-        </button>
+        ></button>
         <button
-          className={`${childButtonStyle} ${selectedSettings === "profile" ? "bg-background-muted/50" : ""}`}
-          onClick={() => onSelectSettings("profile")}
+          className={`${childButtonStyle} ${selectedSettings === "resume" ? "bg-background-muted/50" : ""}`}
+          onClick={() => onSelectSettings("resume")}
         >
           Profile
         </button>
