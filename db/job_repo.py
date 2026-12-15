@@ -8,7 +8,7 @@ from db.schema import (
     Application,
     SearchQuery,
 )
-from job_agent.models import JobPosting, JobRecord, ApplicationUpdate
+from job_agent.models import JobPosting, JobRecord, ApplicationUpdate, ScoreResult
 from datetime import datetime, date, time
 from typing import Optional
 import logging
@@ -68,25 +68,33 @@ class JobRepository:
     def get_unscored_jobs(self):
         with Session(self.engine) as session:
             stmt = select(Job).where(
-                Job.is_relevant.is_(None),
+                ~Job.score.has(),
                 or_(Job.expiry_date >= date.today(), Job.expiry_date.is_(None)),
             )
             return [JobRecord.model_validate(job) for job in session.scalars(stmt)]
 
-    def save_score_results(
-        self, job_record: JobRecord, is_relevant: bool, score: float, score_details: str
+    def save_score_result(
+        self,
+        job_id: int,
+        resume_id: int,
+        prompt_id: int,
+        model: str,
+        score_result: ScoreResult,
     ):
-
         with Session(self.engine) as session:
-            stmt = select(Job).where(Job.id == job_record.id)
-            record = session.scalars(stmt).one()
-            record.is_relevant = is_relevant
+            job_record = session.scalars(select(Job).where(Job.id == job_id)).one()
+            job_record.is_relevant = score_result.is_relevant
 
-            if not is_relevant:
-                record.review_status = "declined"
+            if not score_result.is_relevant and job_record.review_status == "new":
+                job_record.review_status = "declined"
 
             new_score = Score(
-                job_id=job_record.id, score=score, score_details=score_details
+                job_id=job_id,
+                resume_id=resume_id,
+                prompt_id=prompt_id,
+                model=model,
+                score=score_result.score,
+                score_details=score_result.score_details,
             )
             session.add(new_score)
             session.commit()

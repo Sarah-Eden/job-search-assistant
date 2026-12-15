@@ -52,7 +52,7 @@ class Job(Base):
 class Score(Base):
     __tablename__ = "job_scores"
     id: Mapped[int] = mapped_column(autoincrement=True, primary_key=True)
-    job_id: Mapped[int] = mapped_column(ForeignKey("job_postings.id"))
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_postings.id"), unique=True)
     score: Mapped[float] = mapped_column(Float)
     score_details: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

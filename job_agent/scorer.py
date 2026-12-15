@@ -1,18 +1,22 @@
-from anthropic import Anthropic
+import anthropic
 from dotenv import load_dotenv
-from job_agent.models import JobRecord
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
+from job_agent.models import JobRecord, JobSearchParams, ScoreResult
 from pathlib import Path
 import os, json
+import logging
+from db.job_repo import JobRepository
+from db.settings_repo import SettingsRepository
+from db.connection import get_engine
 
 BASE_DIR = Path(__file__).parent.parent
+logger = logging.getLogger(__name__)
+engine = get_engine()
+job_repo = JobRepository(engine)
+settings_repo = SettingsRepository(engine)
 
-OUTPUT_FORMAT = """
-Output Format: Respond with only the raw JSON object, in exactly this structure. Do not wrap it in markdown code fences or backticks. Do not include any text before or after the JSON.
-{
-    "score": <float between 0.0 and 1.0 where 1.0 is an excellent fit and 0.0 is not relevant at all>,
-    "is_relevant": <true or false>,
-    "score_details": "<your reasoning for the score, written in clear prose. Explain the specific factors that drove your assessment, both positive and negative.>" 
-}""".strip()
+CLAUDE_MODEL = {"display_name": "Haiku 5.5", "ai_format": "claude-haiku-5-5"}
 
 
 def format_job_for_prompt(job: JobRecord):
@@ -28,24 +32,30 @@ Description: {job.description}"""
     return job_string
 
 
-def get_prompt():
-    instructions_and_profile = (
-        open(BASE_DIR / "profile.md", encoding="utf-8").read().strip()
-    )
-    return "\n\n".join([instructions_and_profile, OUTPUT_FORMAT])
+def format_search_params(search_params: list[JobSearchParams]):
+    active_params = {}
+    for item in search_params:
+        if (
+            item.param_name
+            in (
+                "search_terms",
+                "seniority",
+                "employment_type",
+                "country",
+                "industry",
+            )
+            and item.param_value
+        ):
+            active_params[item.param_name] = item.param_value
+    return active_params
 
 
-def score_job(job_data: JobRecord):
+def score_job(client, job, candidate_information, prompt) -> ScoreResult | None:
 
-    load_dotenv()
-    client = Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
-
-    job_text = format_job_for_prompt(job_data)
-    prompt = get_prompt()
-
-    response = client.messages.create(
-        model="claude-sonnet-4-6",
+    response = client.messages.parse(
+        model=CLAUDE_MODEL["ai_format"],
         max_tokens=1024,
+        output_format=ScoreResult,
         system=[
             {
                 "type": "text",
@@ -53,13 +63,66 @@ def score_job(job_data: JobRecord):
                 "cache_control": {"type": "ephemeral"},
             }
         ],
-        messages=[{"role": "user", "content": job_text}],
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(candidate_information),
+                        "cache_control": {"type": "ephemeral"},
+                    },
+                    {"type": "text", "text": job},
+                ],
+            }
+        ],
     )
 
-    response_text = response.content[0].text
+    return response.parsed_output
 
-    if response_text.startswith("```"):
-        response_text = response_text.split("\n", 1)[1]
-        response_text = response_text.rsplit("```", 1)[0]
 
-    return json.loads(response_text)
+def run_job_scorer():
+    jobs = job_repo.get_unscored_jobs()
+    params = settings_repo.get_all_search_params()
+    resume = settings_repo.get_active_resume()
+    prompt = settings_repo.get_active_prompt()
+
+    if not resume:
+        logger.warning("No resume available for scoring.")
+        return
+    if not jobs:
+        logger.warning("No jobs available for scoring.")
+        return
+
+    unscored_jobs = [format_job_for_prompt(job) for job in jobs]
+    candidate_information = format_search_params(params)
+    candidate_information["resume_content"] = resume.content
+    if resume.notes:
+        candidate_information["additional_information"] = resume.notes
+    prompt_text = prompt.content
+    load_dotenv()
+    client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
+
+    for job, full_job in zip(unscored_jobs, jobs):
+        try:
+            score = score_job(client, job, candidate_information, prompt_text)
+
+            if not score:
+                logger.error(f"Score failed for {full_job.id}")
+                continue
+            job_repo.save_score_result(
+                job_id=full_job.id,
+                resume_id=resume.id,
+                prompt_id=prompt.id,
+                model=CLAUDE_MODEL["display_name"],
+                score_result=score,
+            )
+
+        except anthropic.EnforcedSpendLimitReachedError as e:
+            logger.error("Spend cap reached:, {e.api_message}")
+            break
+        except anthropic.APIError as e:
+            logger.error(f"Error {e}")
+            break
+        except (ValidationError, SQLAlchemyError) as e:
+            logger.error(f"Error {e} when processing job {full_job.id}.")

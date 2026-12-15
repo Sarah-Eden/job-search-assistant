@@ -1,6 +1,7 @@
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     RootModel,
 )
 from datetime import date, datetime
@@ -110,3 +111,9 @@ class PromptRecord(BaseModel):
     is_default: bool
     is_active: bool
     created_at: datetime
+
+
+class ScoreResult(BaseModel):
+    score: float = Field(ge=0, le=1.0)
+    is_relevant: bool
+    score_details: str
