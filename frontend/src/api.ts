@@ -6,6 +6,7 @@ import type {
   ReviewStatus,
   ApiSearchParams,
   ResumeRecord,
+  PromptRecord,
 } from "@/types";
 import { buildJobQueryString } from "./utils";
 
@@ -132,4 +133,32 @@ export async function extractResume(file: File): Promise<string> {
 
   const data = await response.json();
   return data.resume_text;
+}
+
+export async function addPrompt(prompt: string): Promise<void> {
+  const response = await fetch(`${API_URL}/settings/prompts`, {
+    method: "POST",
+    body: JSON.stringify({ prompt }),
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+}
+
+export async function getPrompts(): Promise<PromptRecord[]> {
+  const response = await fetch(`${API_URL}/settings/prompts`);
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function activatePrompt(id: number): Promise<void> {
+  const response = await fetch(`${API_URL}/settings/prompts/${id}`, {
+    method: "PATCH",
+  });
+  if (!response.ok) {
+    throw new Error(`Request failed: ${response.status}`);
+  }
 }

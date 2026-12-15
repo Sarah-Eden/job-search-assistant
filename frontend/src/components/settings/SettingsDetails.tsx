@@ -6,6 +6,7 @@ import HimalayasForm from "./HimalayasForm";
 import SearchTermsForm from "./SearchTermsForm";
 import JobicyForm from "./JobicyForm";
 import ResumeForm from "./ResumeForm";
+import PromptForm from "./PromptForm";
 
 export default function SettingsDetails({
   selectedSettings,
@@ -110,7 +111,9 @@ export default function SettingsDetails({
 
         {(selectedSettings === "scorer" || selectedSettings === "prompt") && (
           <div className="flex flex-col p-8 border border-border rounded-2xl bg-card text-card-foreground">
-            <span className="text-foreground font-light">Prompt</span>
+            <span className="text-foreground font-light">
+              <PromptForm />
+            </span>
           </div>
         )}
 
