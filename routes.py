@@ -16,7 +16,9 @@ from job_agent.models import (
 from datetime import date
 from typing import Optional, Literal
 import logging
+from logging_config import configure_logging
 
+configure_logging()
 app = FastAPI()
 engine = get_engine()
 
@@ -27,12 +29,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-logging.basicConfig(
-    filename="logs/job_agent.log",
-    level=logging.ERROR,
-    format="%(asctime)s %(levelname)s %(message)s",
-)
 logger = logging.getLogger(__name__)
+logger.info("Logging test: INFO")
+logger.warning("Logging test: WARNING")
+logger.error("Logging test: ERROR")
 
 
 def get_job_repository() -> JobRepository:
