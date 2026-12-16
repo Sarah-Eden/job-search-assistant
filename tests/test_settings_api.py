@@ -1,6 +1,9 @@
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from routes import app, get_settings_repository
 from db.settings_repo import SettingsRepository
 from db.schema import JobApiParams, Base
@@ -79,3 +82,23 @@ def test_update_search_params_invalid(client, settings_db):
         records = {record.param_name: record for record in app}
 
         assert records["country"].param_value == ["US"]
+
+
+def test_db_error(client, monkeypatch, caplog):
+    def fail_update(*args, **kwargs):
+        raise OperationalError(None, None, Exception("Database unavailable."))
+
+    monkeypatch.setattr(SettingsRepository, "update_search_params", fail_update)
+
+    response = client.patch(
+        "/settings/search_params/himalayas",
+        json={"country": ["CA"], "seniority": ["Entry-level"]},
+    )
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Internal server error"}
+    assert any(
+        record.name == "routes"
+        and record.levelno == logging.ERROR
+        and record.exc_info is not None
+        for record in caplog.records
+    )
