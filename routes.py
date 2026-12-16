@@ -30,9 +30,6 @@ app.add_middleware(
 )
 
 logger = logging.getLogger(__name__)
-logger.info("Logging test: INFO")
-logger.warning("Logging test: WARNING")
-logger.error("Logging test: ERROR")
 
 
 def get_job_repository() -> JobRepository:
