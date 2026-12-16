@@ -58,10 +58,9 @@ class JobRepository:
                 if job_id is None:
                     return "duplicate"
                 return "new"
-            except IntegrityError as e:
-                session.rollback()
-                logger.error(
-                    f"Unexpected integrity error {e} for {job.application_url}"
+            except IntegrityError:
+                logger.exception(
+                    f"Unexpected integrity error for {job.source}: {job.source_job_id}"
                 )
                 return "error"
 

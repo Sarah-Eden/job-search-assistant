@@ -27,8 +27,10 @@ from job_agent.models import (
 from datetime import date
 from typing import Optional, Literal
 import logging
+from logging_config import configure_logging
 from pathlib import Path
 
+configure_logging()
 app = FastAPI()
 engine = get_engine()
 
@@ -39,11 +41,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-logging.basicConfig(
-    filename="logs/job_agent.log",
-    level=logging.ERROR,
-    format="%(asctime)s %(levelname)s %(message)s",
-)
 logger = logging.getLogger(__name__)
 
 
@@ -57,13 +54,14 @@ def get_settings_repository() -> SettingsRepository:
 
 @app.exception_handler(NoResultFound)
 async def not_found_handler(request: Request, exc: NoResultFound):
-    logger.error(f"Item not found: {request.url.path} params={request.path_params}")
     return JSONResponse(status_code=404, content={"detail": "Item not found"})
 
 
 @app.exception_handler(SQLAlchemyError)
 async def db_error_handler(request: Request, exc: SQLAlchemyError):
-    logger.error(f"DB error: {request.url.path} params={request.path_params}")
+    logger.error(
+        f"DB error: {request.url.path} params={request.path_params}", exc_info=exc
+    )
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 

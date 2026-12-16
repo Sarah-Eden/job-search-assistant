@@ -111,7 +111,9 @@ def get_jobs(search_params, max_jobs):
                         break
 
             except httpx.RequestError as e:
-                logger.error(f"Request error occured while requesting {e.request.url}")
+                logger.error(
+                    f"Request error {e} occured while requesting {e.request.url}"
+                )
                 outcome = "partial" if jobs else "error"
             except httpx.HTTPStatusError as e:
                 logger.error(
