@@ -1,7 +1,6 @@
 import anthropic
 from dotenv import load_dotenv
 from pydantic import ValidationError
-from sqlalchemy.exc import SQLAlchemyError
 from job_agent.models import JobRecord, JobSearchParams, ScoreResult
 from pathlib import Path
 import os, json
@@ -43,6 +42,7 @@ def format_search_params(search_params: list[JobSearchParams]):
                 "employment_type",
                 "country",
                 "industry",
+                "geo",
             )
             and item.param_value
         ):
@@ -86,43 +86,47 @@ def run_job_scorer():
     params = settings_repo.get_all_search_params()
     resume = settings_repo.get_active_resume()
     prompt = settings_repo.get_active_prompt()
+    load_dotenv(BASE_DIR / ".env")
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
 
+    if not jobs:
+        return
     if not resume:
         logger.warning("No resume available for scoring.")
         return
-    if not jobs:
-        logger.warning("No jobs available for scoring.")
+    if not api_key:
+        logger.warning("No API key available for scoring")
         return
 
-    unscored_jobs = [format_job_for_prompt(job) for job in jobs]
     candidate_information = format_search_params(params)
     candidate_information["resume_content"] = resume.content
     if resume.notes:
         candidate_information["additional_information"] = resume.notes
     prompt_text = prompt.content
-    load_dotenv()
-    client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"))
 
-    for job, full_job in zip(unscored_jobs, jobs):
-        try:
-            score = score_job(client, job, candidate_information, prompt_text)
+    with anthropic.Anthropic(api_key=api_key) as client:
+        for job in jobs:
+            jb = format_job_for_prompt(job)
+
+            try:
+                score = score_job(client, jb, candidate_information, prompt_text)
+            except anthropic.EnforcedSpendLimitReachedError as e:
+                logger.error(f"Spend cap reached:, {e.api_message}")
+                break
+            except anthropic.APIError as e:
+                logger.error(f"Error {e} for job {job.id}")
+                break
+            except ValidationError as e:
+                logger.error(f"Error {e} when processing job {job.id}.")
+                continue
 
             if not score:
-                logger.error(f"Score failed for {full_job.id}")
+                logger.error(f"Score failed for {job.id}")
                 continue
             job_repo.save_score_result(
-                job_id=full_job.id,
+                job_id=job.id,
                 resume_id=resume.id,
                 prompt_id=prompt.id,
                 model=CLAUDE_MODEL["display_name"],
                 score_result=score,
             )
-
-        except anthropic.EnforcedSpendLimitReachedError as e:
-            logger.error("Spend cap reached:, {e.api_message}")
-            break
-        except anthropic.APIError as e:
-            logger.error(f"Error {e}")
-            break
-        except (ValidationError, SQLAlchemyError) as e:
-            logger.error(f"Error {e} when processing job {full_job.id}.")
